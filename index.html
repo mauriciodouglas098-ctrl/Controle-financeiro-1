@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Controle Financeiro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#165DFF',
+                        success: '#00B42A',
+                        danger: '#F53F3F',
+                        neutral: '#1D2129',
+                        light: '#F2F3F5',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .money-input {
+                -moz-appearance: textfield;
+            }
+            .money-input::-webkit-outer-spin-button,
+            .money-input::-webkit-inner-spin-button {
+                -webkit-appearance: none;
+                margin: 0;
+            }
+            .scrollbar-custom {
+                scrollbar-width: thin;
+                scrollbar-color: #165DFF #F2F3F5;
+            }
+            .scrollbar-custom::-webkit-scrollbar {
+                width: 6px;
+            }
+            .scrollbar-custom::-webkit-scrollbar-track {
+                background: #F2F3F5;
+                border-radius: 10px;
+            }
+            .scrollbar-custom::-webkit-scrollbar-thumb {
+                background-color: #165DFF;
+                border-radius: 10px;
+            }
+        }
+
+        body {
+            background-color: #F5F7FA;
+        }
+    </style>
+</head>
+<body class="font-sans text-neutral min-h-screen pb-16">
+    <div class="container mx-auto px-4 py-5 max-w-lg">
+        <!-- Cabeçalho -->
+        <header class="mb-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-[clamp(1.8rem,5vw,2.2rem)] font-bold text-primary flex items-center gap-2">
+                        <i class="fa fa-wallet"></i> Meu Dinheiro
+                    </h1>
+                    <p class="text-gray-500 text-sm">Controle tudo o que entra e sai</p>
+                </div>
+                <div class="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary text-xl shadow">
+                    <i class="fa fa-shield"></i>
+                </div>
+            </div>
+        </header>
+
+        <!-- Card Principal: Saldo Atual -->
+        <div class="bg-white rounded-3xl shadow-xl p-6 mb-6 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-40 h-40 bg-primary/5 rounded-full -mr-20 -mt-20"></div>
+            
+            <p class="text-gray-500 text-sm font-medium text-center">SALDO DISPONÍVEL</p>
+            <p id="saldoAtual" class="text-[clamp(2.2rem,6vw,3rem)] font-bold text-center mt-2 transition-all">
+                R$ 0,00
+            </p>
+
+            <div class="grid grid-cols-2 gap-4 mt-6">
+                <div class="text-center">
+                    <p class="text-xs text-gray-500">TOTAL ENTRADO</p>
+                    <p id="totalEntradas" class="font-semibold text-success text-lg">R$ 0,00</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-gray-500">TOTAL GASTO</p>
+                    <p id="totalGastos" class="font-semibold text-danger text-lg">R$ 0,00</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botões de Ação: Adicionar e Retirar -->
+        <div class="grid grid-cols-2 gap-4 mb-6">
+            <button id="btnAdicionar" class="bg-success hover:bg-success/90 text-white rounded-2xl p-5 shadow-lg transition-all transform hover:scale-[0.98] active:scale-[1.02] flex flex-col items-center gap-2">
+                <i class="fa fa-plus-circle text-2xl"></i>
+                <span class="font-medium">Adicionar Dinheiro</span>
+            </button>
+
+            <button id="btnRetirar" class="bg-danger hover:bg-danger/90 text-white rounded-2xl p-5 shadow-lg transition-all transform hover:scale-[0.98] active:scale-[1.02] flex flex-col items-center gap-2">
+                <i class="fa fa-minus-circle text-2xl"></i>
+                <span class="font-medium">Registrar Gasto</span>
+            </button>
+        </div>
+
+        <!-- Gráfico: Entradas vs Gastos -->
+        <div class="bg-white rounded-2xl shadow-lg p-4 mb-6">
+            <h3 class="font-semibold mb-3 flex items-center gap-2">
+                <i class="fa fa-pie-chart text-primary"></i> Resumo Visual
+            </h3>
+            <div class="h-[180px]">
+                <canvas id="graficoResumo"></canvas>
+            </div>
+        </div>
+
+        <!-- Histórico Completo -->
+        <div class="bg-white rounded-2xl shadow-lg p-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-semibold flex items-center gap-2">
+                    <i class="fa fa-history text-primary"></i> Histórico Completo
+                </h3>
+                <button id="btnLimparTodos" class="text-xs text-danger hover:text-danger/80 font-medium">
+                    Limpar Tudo
+                </button>
+            </div>
+
+            <div id="listaHistorico" class="space-y-3 max-h-[320px] overflow-y-auto pr-2 scrollbar-custom">
+                <p class="text-gray-500 text-center py-6 text-sm">Nenhuma movimentação registrada ainda.</p>
+            </div>
+        </div>
+
+        <!-- MODAL: Formulário Adicionar / Retirar -->
+        <div id="modalForm" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 hidden">
+            <div class="bg-white rounded-2xl w-full max-w-md transform transition-all scale-95 opacity-0" id="modalConteudo">
+                <div class="p-5 border-b border-gray-100 flex justify-between items-center">
+                    <h3 id="tituloModal" class="text-lg font-bold"></h3>
+                    <button id="fecharModal" class="text-gray-400 hover:text-neutral text-xl">
+                        <i class="fa fa-times"></i>
+                    </button>
+                </div>
+
+                <form id="formMovimentacao" class="p-5 space-y-4">
+                    <input type="hidden" id="tipoMov" value="">
+
+                    <div>
+                        <label for="valorInput" class="block text-sm font-medium text-gray-700 mb-2">Valor (R$)</label>
+                        <div class="relative">
+                            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">R$</span>
+                            <input 
+                                type="number" 
+                                id="valorInput" 
+                                step="0.01" 
+                                min="0.01" 
+                                placeholder="0,00" 
+                                class="money-input w-full pl-8 pr-4 py-3 border-2 border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all text-lg"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="descricaoInput" class="block text-sm font-medium text-gray-700 mb-2">O que é isso?</label>
+                        <input 
+                            type="text" 
+                            id="descricaoInput" 
+                            placeholder="Ex: Salário, Mercado, Gasolina..." 
+                            class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                            required
+                        >
+                    </div>
+
+                    <div>
+                        <label for="dataInput" class="block text-sm font-medium text-gray-700 mb-2">Data</label>
+                        <input 
+                            type="date" 
+                            id="dataInput" 
+                            class="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" id="botaoSalvar" class="w-full py-3 rounded-xl text-white font-semibold text-lg transition-all mt-2"></button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Elementos
+        const saldoAtualEl = document.getElementById('saldoAtual');
+        const totalEntradasEl = document.getElementById('totalEntradas');
+        const totalGastosEl = document.getElementById('totalGastos');
+        const btnAdicionar = document.getElementById('btnAdicionar');
+        const btnRetirar = document.getElementById('btnRetirar');
+        const modalForm = document.getElementById('modalForm');
+        const modalConteudo = document.getElementById('modalConteudo');
+        const tituloModal = document.getElementById('tituloModal');
+        const tipoMov = document.getElementById('tipoMov');
+        const formMovimentacao = document.getElementById('formMovimentacao');
+        const valorInput = document.getElementById('valorInput');
+        const descricaoInput = document.getElementById('descricaoInput');
+        const dataInput = document.getElementById('dataInput');
+        const botaoSalvar = document.getElementById('botaoSalvar');
+        const fecharModal = document.getElementById('fecharModal');
+        const listaHistorico = document.getElementById('listaHistorico');
+        const btnLimparTodos = document.getElementById('btnLimparTodos');
+        let graficoResumo;
+
+        // Dados Salvos
+        let dados = JSON.parse(localStorage.getItem('controleFinanceiroApp')) || {
+            saldo: 0,
+            totalEntradas: 0,
+            totalGastos: 0,
+            movimentacoes: []
+        };
+
+        // Formatar Moeda (Brasil)
+        const formatarMoeda = (valor) => {
+            return new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL'
+            }).format(valor);
+        };
+
+        // Abrir Modal
+        const abrirModal = (tipo) => {
+            tipoMov.value = tipo;
+            dataInput.valueAsDate = new Date(); // Data de hoje
+
+            if(tipo === 'adicionar') {
+                tituloModal.textContent = '💰 Adicionar Dinheiro';
+                botaoSalvar.className = 'bg-success hover:bg-success/90';
+                botaoSalvar.textContent = 'Adicionar ao Saldo';
+            } else {
+                tituloModal.textContent = '💸 Registrar Gasto';
+                botaoSalvar.className = 'bg-danger hover:bg-danger/90';
+                botaoSalvar.textContent = 'Descontar do Saldo';
+            }
+
+            modalForm.classList.remove('hidden');
+            setTimeout(() => {
+                modalConteudo.classList.remove('scale-95', 'opacity-0');
+                modalConteudo.classList.add('scale-100', 'opacity-100');
+            }, 10);
+            valorInput.focus();
+        };
+
+        // Fechar Modal
+        const fecharModalFunc = () => {
+            modalConteudo.classList.remove('scale-100', 'opacity-100');
+            modalConteudo.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modalForm.classList.add('hidden');
+                formMovimentacao.reset();
+            }, 200);
+        };
+
+        // Salvar Movimentação
+        const salvarMovimentacao = (e) => {
+            e.preventDefault();
+
+            const valor = parseFloat(valorInput.value);
+            const descricao = descricaoInput.value.trim();
+            const data = dataInput.value;
+            const tipo = tipoMov.value;
+
+            if(valor <= 0) return alert('Digite um valor válido!');
+
+            // Verificar saldo para gastos
+            if(tipo === 'retirar' && valor > dados.saldo) {
+                return alert('Saldo insuficiente! Você não pode gastar mais do que tem.');
+            }
+
+            // Atualizar valores
+            if(tipo === 'adicionar') {
+                dados.saldo += valor;
+                dados.totalEntradas += valor;
+            } else {
+                dados.saldo -= valor;
+                dados.totalGastos += valor;
+            }
+
+            // Adicionar ao histórico
+            dados.movimentacoes.unshift({
+                id: Date.now(),
+                tipo,
+                valor,
+                descricao,
+                data
+            });
+
+            // Salvar e atualizar tela
+            atualizarInterface();
+            salvarDados();
+            fecharModalFunc();
+        };
+
+        // Atualizar toda a interface
+        const atualizarInterface = () => {
+            // Valores principais
+            saldoAtualEl.textContent = formatarMoeda(dados.saldo);
+            totalEntradasEl.textContent = formatarMoeda(dados.totalEntradas);
+            totalGastosEl.textContent = formatarMoeda(dados.totalGastos);
+
+            // Cor do saldo
+            if(dados.saldo > 0) saldoAtualEl.className = 'text-[clamp(2.2rem,6vw,3rem)] font-bold text-center mt-2 text-success';
+            else if(dados.saldo < 0) saldoAtualEl.className = 'text-[clamp(2.2rem,6vw,3rem)] font-bold text-center mt-2 text-danger';
+            else saldoAtualEl.className = 'text-[clamp(2.2rem,6vw,3rem)] font-bold text-center mt-2 text-neutral';
+
+            // Lista de histórico
+            if(dados.movimentacoes.length === 0) {
+                listaHistorico.innerHTML = '<p class="text-gray-500 text-center py-6 text-sm">Nenhuma movimentação registrada ainda.</p>';
+            } else {
+                listaHistorico.innerHTML = '';
+                dados.movimentacoes.forEach(mov => {
+                    const item = document.createElement('div');
+                    item.className = `p-4 rounded-xl border-l-4 shadow-sm flex justify-between items-center transition-all hover:scale-[0.99] ${
+                        mov.tipo === 'adicionar' 
+                            ? 'bg-green-50 border-success' 
+                            : 'bg-red-50 border-danger'
+                    }`;
+
+                    item.innerHTML = `
+                        <div>
+                            <p class="font-semibold text-sm">${mov.descricao}</p>
+                            <p class="text-xs text-gray-500">${new Date(mov.data).toLocaleDateString('pt-BR')}</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-bold ${mov.tipo === 'adicionar' ? 'text-success' : 'text-danger'}">
+                                ${mov.tipo === 'adicionar' ? '+' : '-'} ${formatarMoeda(mov.valor)}
+                            </p>
+                        </div>
+                    `;
+
+                    listaHistorico.appendChild(item);
+                });
+            }
+
+            // Atualizar Gráfico
+            atualizarGrafico();
+        };
+
+        // Gráfico de Pizza
+        const atualizarGrafico = () => {
+            const ctx = document.getElementById('graficoResumo').getContext('2d');
+            
+            if(graficoResumo) graficoResumo.destroy();
+
+            graficoResumo = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Total Entrado', 'Total Gasto'],
+                    datasets: [{
+                        data: [dados.totalEntradas, dados.totalGastos],
+                        backgroundColor: ['#00B42A', '#F53F3F'],
+                        borderWidth: 0,
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                font: { family: 'Inter', size: 12, weight: 'bold' },
+                                usePointStyle: true,
+                                padding: 20
+                            }
+                        }
+                    },
+                    cutout: '70%',
+                    animation: { animateRotate: true, animateScale: true }
+                }
+            });
+        };
+
+        // Salvar no armazenamento
+        const salvarDados = () => {
+            localStorage.setItem('controleFinanceiroApp', JSON.stringify(dados));
+        };
+
+        // Limpar tudo
+        const limparTudo = () => {
+            if(confirm('Tem certeza? Isso apagará TODO o histórico e zerará o saldo!')) {
+                dados = { saldo: 0, totalEntradas: 0, totalGastos: 0, movimentacoes: [] };
+                atualizarInterface();
+                salvarDados();
+            }
+        };
+
+        // Eventos
+        btnAdicionar.addEventListener('click', () => abrirModal('adicionar'));
+        btnRetirar.addEventListener('click', () => abrirModal('retirar'));
+        fecharModal.addEventListener('click', fecharModalFunc);
+        formMovimentacao.addEventListener('submit', salvarMovimentacao);
+        btnLimparTodos.addEventListener('click', limparTudo);
+
+        // Iniciar App
+        atualizarInterface();
+    </script>
+</body>
+</html>
